@@ -1,3 +1,5 @@
+# Halaman selain dashboard tidak ada pada projek ini dan hanya akan tampil 404 not found. Menu pada sidebar hanya sebagai dekorasi saja.
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/pages/api-reference/create-next-app).
 
 ## Getting Started

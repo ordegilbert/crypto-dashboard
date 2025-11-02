@@ -1,78 +1,113 @@
-import Image from "next/image";
-import { Geist, Geist_Mono } from "next/font/google";
+import React, { useEffect, useState, useRef, useMemo } from "react";
+import Pagination from "../components/Pagination";
+import CoinTable from "../components/CoinTable";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
+interface Coin {
+  id: string;
+  name: string;
+  symbol: string;
+  current_price: number;
+  price_change_percentage_24h: number;
+  image: string;
+}
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+interface HomeProps {
+  coins: Coin[];
+}
 
-export default function Home() {
+export const getServerSideProps = async () => {
+  try {
+    const res = await fetch(
+      "https://api.coingecko.com/api/v3/coins/markets?vs_currency=idr&per_page=100&page=1"
+    );
+
+    const coins = await res.json();
+
+    if (!Array.isArray(coins)) {
+      console.error("Unexpected API response:", coins);
+      return { props: { coins: [] } };
+    }
+
+    return { props: { coins } };
+  } catch (error) {
+    console.error("Fetch error:", error);
+    return { props: { coins: [] } };
+  }
+};
+
+export default function Home({ coins }: HomeProps) {
+  const [data, setData] = useState(coins);
+  const [search, setSearch] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [lastUpdated, setLastUpdated] = useState(new Date());
+  const controller = useRef<AbortController | null>(null);
+  const itemsPerPage = 10;
+
+  useEffect(() => {
+    const interval = setInterval(async () => {
+      try {
+        if (controller.current) controller.current.abort();
+        controller.current = new AbortController();
+
+        const res = await fetch(
+          "https://api.coingecko.com/api/v3/coins/markets?vs_currency=idr&per_page=100&page=1",
+          { signal: controller.current.signal }
+        );
+        const newData: Coin[] = await res.json();
+
+        if (Array.isArray(newData)) {
+          const hasChanged = newData.some(
+            (coin, i) => coin.current_price !== data[i]?.current_price
+          );
+          if (hasChanged) {
+            setData(newData);
+            setLastUpdated(new Date());
+          }
+        } else {
+          console.warn("Skipping update, API did not return array:", newData);
+        }
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name !== "AbortError") {
+          console.error(err.message);
+        }
+      }
+    }, 10000);
+
+    return () => clearInterval(interval);
+  }, [data]);
+
+  const filteredCoins = useMemo(() => {
+    return data.filter((coin) =>
+      coin.name.toLowerCase().includes(search.toLowerCase())
+    );
+  }, [data, search]);
+
+  const totalPages = Math.ceil(filteredCoins.length / itemsPerPage);
+  const startIndex = (currentPage - 1) * itemsPerPage;
+  const paginatedCoins = filteredCoins.slice(startIndex, startIndex + itemsPerPage);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search]);
+
   return (
-    <div
-      className={`${geistSans.className} ${geistMono.className} flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black`}
-    >
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the index.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs/pages/getting-started?utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+    <main className="min-h-screen bg-linear-to-b from-slate-900 to-gray-950 to-80% p-12">
+      <div className="flex justify-between items-center mb-6">
+        <h1 className="text-3xl font-bold">Dashboard</h1>
+      </div>
+
+      <CoinTable
+        coins={paginatedCoins}
+        startIndex={startIndex}
+        search={search}
+        lastUpdate={lastUpdated}
+        onSearchChange={setSearch}
+      />
+      <Pagination
+        currentPage={currentPage}
+        totalPages={totalPages}
+        onPageChange={setCurrentPage}
+      />
+    </main>
   );
 }
